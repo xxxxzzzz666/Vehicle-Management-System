@@ -1,6 +1,6 @@
 <script setup>
 import { computed, onMounted, onUnmounted, reactive, ref, watch } from 'vue'
-import { request } from './api'
+import { request, pages } from './api'
 import fleetWordmark from './fleet-wordmark.png?inline'
 import paymentCode from './payment-demo.svg?inline'
 import Directory from './Directory.vue'
@@ -119,6 +119,7 @@ function refreshOnFocus() {
 }
 
 onUnmounted(() => {
+  window.removeEventListener('storage', syncDemo)
   window.clearInterval(timer)
   document.removeEventListener('visibilitychange', refreshOnFocus)
 })
@@ -193,11 +194,29 @@ async function showDetails(row) {
   }
 }
 
-async function login() {
+const roleNotes = ['选车、申请、归还和模拟缴款','处理部门申请和取消请求','维护档案、续保和导出报表']
+async function resetDemo() {
+  if (!confirm('重置本浏览器所有演示标签页的数据并退出登录？此操作无法撤销。')) return
+  await request('/reset/', {})
+  location.reload()
+}
+function syncDemo(event) {
+  if (event.key !== 'vehicle-management-system:pages:v1') return
+  const db = JSON.parse(event.newValue || 'null')
+  if (!db || (event.oldValue && JSON.parse(event.oldValue).epoch !== db.epoch)) return location.reload()
+  if (user.value) request('/api/auth/me/').then(refreshVisible).catch(() => location.reload())
+  else request('/api/demo/accounts/').then(result => { demo.value = result })
+}
+function exampleTrip() {
+  const local = minutes => new Date(Date.now()+28800000+minutes*60000).toISOString().slice(0,16)
+  Object.assign(draft,{plan_start:local(2),plan_end:local(62),people:6,purpose:'园区接送',destination:'园区东门'})
+  clearChoices()
+}
+async function login(quickAccount = null) {
   authBusy.value = true
   authError.value = ''
   try {
-    const result = await request('/api/auth/login/', { ...auth })
+    const result = await request('/api/auth/login/', pages && quickAccount ? { username: quickAccount.username, quick: true } : { ...auth })
     auth.password = ''
     user.value = result.user
     navigate('home')
@@ -254,6 +273,7 @@ async function findVehicles() {
     const result = await request('/api/applications/recommendations/?' + new URLSearchParams(criteria()))
     if (version !== choiceVersion) return
     choices.value = result
+    if (pages && result.length) vehicle.value = result[0].id
     searchMessage.value = result.length ? '找到 ' + result.length + ' 辆车，请从下方选择。' : '该时段没有符合条件的车辆。'
   } catch (problem) {
     if (version === choiceVersion) searchMessage.value = problem.message
@@ -381,13 +401,14 @@ async function confirmPayment() {
 }
 
 onMounted(async () => {
+  if (pages) window.addEventListener('storage', syncDemo)
   const [account, sandbox] = await Promise.allSettled([request('/api/auth/me/'), request('/api/demo/accounts/')])
   if (sandbox.status === 'fulfilled') demo.value = sandbox.value
   if (account.status === 'fulfilled') {
     user.value = account.value
     navigate('home')
   } else if (account.reason.status !== 403) {
-    authError.value = account.reason.message
+    authError.value = pages ? '请允许浏览器在本站存储演示数据后刷新。' : account.reason.message
   }
   loadingSession.value = false
   timer = window.setInterval(refreshVisible, 3000)
@@ -409,6 +430,7 @@ onMounted(async () => {
         <img class="fleet-wordmark" :src="fleetWordmark" width="154" alt="车辆管理系统">
       </div>
       <AccountMenu v-if="user" :user="user" :busy="authBusy || mutating" @logout="logout" />
+      <button v-else-if="pages" type="button" class="quiet" @click="resetDemo">重置演示</button>
       <div v-else-if="demo" class="environment"><span>本机验收</span><span class="demo-badge">{{ demo.mode === 'mysql-test' ? 'MySQL 测试库' : '模拟数据' }}</span></div>
     </div>
   </header>
@@ -452,7 +474,29 @@ onMounted(async () => {
     <path d="M212 156h11M164 154h10" stroke="#7096c9" stroke-width="3" stroke-linecap="round"/>
     </svg>
       </section>
-      <form class="login" aria-labelledby="login-title" @submit.prevent="login">
+      <section v-if="pages" class="login playground">
+        <div class="login-heading">
+          <h1>选择体验角色</h1>
+          <p>无需注册，点击角色直接进入工作台。</p>
+        </div>
+        <button v-for="a in demo?.accounts" :key="a.id" type="button" class="role-choice"
+          :disabled="authBusy || !a.enabled" @click="login(a)">
+          <span class="role-symbol"><svg width="24" height="24" viewBox="0 0 24 24" stroke="currentColor" fill="none" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path :d="tiles[['vehicles','applications','dashboard'][a.id-1]][0]" /></svg></span>
+          <span><strong>{{ a.role === '部门审批人员' ? '部门审批员' : a.role }}</strong>
+            <small>{{ a.enabled ? roleNotes[a.id-1] : '已停用，请由管理员恢复' }}</small></span>
+          <span aria-hidden="true">→</span>
+        </button>
+        <small>演示数据仅保存在当前浏览器。请勿填写真实个人信息或常用密码。</small>
+        <details><summary>使用自建演示账号登录</summary>
+          <form class="local-login" @submit.prevent="login()">
+            <label>用户名<input v-model="auth.username" autocomplete="off" required></label>
+            <label>演示密码<input v-model="auth.password" type="password" autocomplete="off" required></label>
+            <button class="primary" :disabled="authBusy">登录</button>
+          </form>
+        </details>
+        <p v-if="authError" class="error" role="alert">{{ authError }}</p>
+      </section>
+      <form v-else class="login" aria-labelledby="login-title" @submit.prevent="login()">
         <div class="login-heading">
           <h1 id="login-title">账号登录</h1>
           <p>使用车辆管理系统账号登录</p>
@@ -473,6 +517,14 @@ onMounted(async () => {
   </main>
 
   <main v-else class="workspace">
+    <aside v-if="pages" class="sandbox-tools">
+      <span><b>在线演示</b>　仅本浏览器共享数据，请使用虚构信息</span>
+      <div class="buttons">
+        <a href="./" target="_blank" rel="noopener">新标签页体验</a>
+        <button class="link-button" :disabled="mutating" @click="logout">切换角色</button>
+        <button class="link-button" :disabled="mutating" @click="resetDemo">重置演示</button>
+      </div>
+    </aside>
     <p v-if="logoutError" class="error" role="alert">{{ logoutError }}</p>
     <template v-if="tab === 'home'">
       <div class="workspace-heading">
@@ -522,6 +574,8 @@ onMounted(async () => {
 
     <form v-if="tab === 'applications' && isDriver" class="panel draft" @submit.prevent="submitApplication">
       <h2>新建申请</h2>
+      <div v-if="pages" class="buttons"><button class="quiet" type="button" @click="exampleTrip">填入六人接送示例</button>
+        <small>也可在下方已通过的申请中直接体验出车和归还。</small></div>
       <fieldset :disabled="mutating">
         <div class="fields">
           <label>计划出车（北京时间）<input v-model="draft.plan_start" type="datetime-local" required></label>
@@ -547,7 +601,7 @@ onMounted(async () => {
     <section v-if="endpoints[tab] && tab !== 'reminders'" class="panel listing">
       <div v-if="tab === 'applications'" class="profile-top">
         <h2>申请记录</h2>
-        <button v-if="demo && (isDriver || isApprover)" class="quiet" :disabled="mutating" @click="openSample">查找取消验收样例</button>
+        <button v-if="demo && !pages && (isDriver || isApprover)" class="quiet" :disabled="mutating" @click="openSample">查找取消验收样例</button>
       </div>
       <p v-if="applicationId">正在查看{{ tab === 'violations' ? '违章' : '申请' }} #{{ applicationId }}</p>
       <form class="filters" @submit.prevent="applicationId = null; load()">

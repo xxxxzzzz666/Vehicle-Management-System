@@ -1,4 +1,5 @@
 <script setup>
+const isOnlineDemo = import.meta.env.MODE === 'pages'
 import { computed, reactive, ref } from 'vue'
 import { request } from './api'
 
@@ -153,6 +154,7 @@ async function changePassword() {
     </template>
     <p v-else-if="notice" role="status" class="account-success">{{ notice }}</p>
     <form v-else class="account-password" @submit.prevent="changePassword">
+        <small v-if="isOnlineDemo">仅用于本地模拟。预置账号初始密码为 FleetDemo!，改密后仍可快捷体验。请勿输入真实密码。</small>
       <label>当前密码<input v-model="password.current_password" type="password" autocomplete="current-password" maxlength="256" required></label>
       <label>新密码<input v-model="password.new_password" type="password" autocomplete="new-password" maxlength="256" required></label>
       <label>确认新密码<input v-model="password.confirmation" type="password" autocomplete="new-password" maxlength="256" required></label>

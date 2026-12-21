@@ -338,3 +338,22 @@ button:enabled:active, .workspace-tile:enabled:active, .account-trigger:active, 
 }
 .fleet-mark svg { color: #e9f7ff; }
 .fleet-wordmark { display: block; width: clamp(112px, 17vw, 154px); height: auto; }
+
+.playground { gap: 13px; }
+.playground summary, .sandbox-tools a { cursor:pointer; color:#2056ac; font-size:14px; }
+.local-login { display:grid; gap:10px; padding-top:10px }
+.role-choice { display:grid; grid-template-columns:auto 1fr auto; align-items:center; text-align:left;
+  gap:14px; padding:15px; border:1px solid #d9e7fa; background:#f4f8ff; border-radius:13px; color:#183664; }
+.role-choice strong {font-size:17px}
+.role-choice small {margin-top:4px}
+.role-symbol { display:grid; place-items:center; border-radius:12px; width:42px; height:42px; background:#245cc3; color:white; font-size:19px; font-weight:700 }
+.role-choice:nth-of-type(2) {background:#f7f4ff;border-color:#e6dffa}
+.role-choice:nth-of-type(2) .role-symbol {background:#6841b1}
+.role-choice:nth-of-type(3) {background:#edf9f5;border-color:#d0ede3}
+.role-choice:nth-of-type(3) .role-symbol {background:#127460}
+.role-choice:hover {filter:brightness(.96);border-color:#6694e1}
+.sandbox-tools {display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;
+  padding:10px 16px;margin-bottom:18px;border-radius:12px;border:1px solid #cddff7;background:#eaf3ff;color:#365981;font-size:14px}
+.sandbox-tools .buttons {flex-wrap:wrap;gap:14px}
+.sandbox-tools a {text-decoration:none}
+@media print { .sandbox-tools {display:none} }

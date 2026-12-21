@@ -21,14 +21,21 @@ async function reserveTab() {
 }
 
 const tabId = reserveTab()
+export const pages = import.meta.env.MODE === 'pages'
+async function simulate(path,data,method) {
+  const { localRequest } = await import('./pages/store.js')
+  return localRequest(path,data,method,await tabId)
+}
 
 export async function vehicleFetch(path, options = {}) {
+  if (pages) return simulate(path,undefined,"GET")
   const headers = new Headers(options.headers)
   headers.set('X-Vehicle-Tab', await tabId)
   return fetch(path, { ...options, headers })
 }
 
 export async function request(path, data, method = data === undefined ? 'GET' : 'POST') {
+  if (pages) return simulate(path,data,method)
   const options = { credentials: 'same-origin', cache: 'no-store' }
   if (method !== 'GET') {
     const token = await request('/api/auth/csrf/')
